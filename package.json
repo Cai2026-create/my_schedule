@@ -1,0 +1,15 @@
+{
+  "name": "agenda",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "个人日程/待办核心（事件、提醒、归档与清理）",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "test:watch": "node --test --watch test/",
+    "smoke": "node src/smoke.ts"
+  }
+}
