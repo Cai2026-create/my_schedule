@@ -43,6 +43,11 @@ function isSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);
 }
 
+/** JS Date 能表示的范围（超出后 getTime() 为 NaN）。 */
+function isRepresentableTimestamp(value: number): boolean {
+  return !Number.isNaN(new Date(value).getTime());
+}
+
 /** 校验并归一化事件字段（不处理 reminders 的存储细节）。 */
 export function normalizeEventFields(input: EventInput): NormalizedEventFields {
   const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -61,19 +66,25 @@ export function normalizeEventFields(input: EventInput): NormalizedEventFields {
     throw new DomainError("VALIDATION", `描述不能超过 ${DESCRIPTION_MAX_LENGTH} 字`);
   }
 
-  if (!isSafeInteger(input.startAt)) {
+  if (!isSafeInteger(input.startAt) || !isRepresentableTimestamp(input.startAt)) {
     throw new DomainError("VALIDATION", "开始时间无效");
   }
   const startAt = input.startAt;
 
-  const endAt = input.endAt ?? null;
+  let endAt = input.endAt ?? null;
   if (endAt !== null) {
-    if (!isSafeInteger(endAt)) {
+    if (!isSafeInteger(endAt) || !isRepresentableTimestamp(endAt)) {
       throw new DomainError("VALIDATION", "结束时间无效");
     }
     if (endAt < startAt) {
       throw new DomainError("VALIDATION", "结束时间不能早于开始时间");
     }
+    // 零长度区间没有额外信息，统一视为时间点，避免窗口起点包含性不一致。
+    if (endAt === startAt) endAt = null;
+  }
+
+  if (input.important !== undefined && typeof input.important !== "boolean") {
+    throw new DomainError("VALIDATION", "重要标记必须是布尔值");
   }
 
   if (input.reminders !== undefined) {
@@ -110,6 +121,9 @@ export function normalizeReminder(
   input: ReminderInput,
   startAt: number,
 ): NormalizedReminder {
+  if (!input || typeof input !== "object") {
+    throw new DomainError("VALIDATION", "提醒必须是对象");
+  }
   if (input.kind !== "relative" && input.kind !== "absolute") {
     throw new DomainError("VALIDATION", "提醒类型无效");
   }

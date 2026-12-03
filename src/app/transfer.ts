@@ -215,7 +215,9 @@ export class TransferService {
       endAt: item.endAt,
       important: item.important,
       status: item.status,
-      completedAt: item.completedAt,
+      // done 必须有 completedAt，否则永远进不了归档清理；缺失时回填 updatedAt。
+      completedAt:
+        item.status === "done" ? (item.completedAt ?? updatedAt) : item.completedAt,
       deletedAt: item.deletedAt,
       createdAt,
       updatedAt,

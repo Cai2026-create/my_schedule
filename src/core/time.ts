@@ -3,9 +3,12 @@
  * 存储层用 epoch 毫秒，这里负责周边界、日边界与格式化。
  */
 
+import { DomainError } from "./errors.ts";
+
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
+
 
 export interface TimeWindow {
   from: number;
@@ -49,7 +52,10 @@ export function weekWindow(anchor: number): TimeWindow {
   return { from, to: addLocalDays(from, 7) };
 }
 
-/** 由本地年月日时分构造时间戳。month 为 1-12。 */
+/**
+ * 由本地年月日时分构造时间戳。month 为 1-12。
+ * 会校验日期真实存在（拒绝 2026-02-30、24:00 等），而不是让 Date 静默进位。
+ */
 export function combineLocalDateTime(
   year: number,
   month: number,
@@ -57,7 +63,36 @@ export function combineLocalDateTime(
   hour: number,
   minute: number,
 ): number {
-  return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
+  if (!Number.isInteger(year) || year < 1970 || year > 2100) {
+    throw new DomainError("VALIDATION", `年份超出范围: ${year}`);
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new DomainError("VALIDATION", `月份无效: ${month}`);
+  }
+  if (!Number.isInteger(day) || day < 1 || day > 31) {
+    throw new DomainError("VALIDATION", `日期无效: ${day}`);
+  }
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new DomainError("VALIDATION", `小时无效: ${hour}`);
+  }
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) {
+    throw new DomainError("VALIDATION", `分钟无效: ${minute}`);
+  }
+
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day ||
+    date.getHours() !== hour ||
+    date.getMinutes() !== minute
+  ) {
+    throw new DomainError(
+      "VALIDATION",
+      `日期不存在: ${year}-${pad2(month)}-${pad2(day)} ${pad2(hour)}:${pad2(minute)}`,
+    );
+  }
+  return date.getTime();
 }
 
 const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/;
@@ -66,7 +101,7 @@ const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/;
 export function parseLocalDateTime(text: string): number {
   const m = LOCAL_DATE_TIME.exec(text.trim());
   if (!m) {
-    throw new Error(`无法解析本地时间: ${text}`);
+    throw new DomainError("VALIDATION", `无法解析本地时间: ${text}`);
   }
   const [, y, mo, d, h, mi] = m;
   return combineLocalDateTime(Number(y), Number(mo), Number(d), Number(h), Number(mi));

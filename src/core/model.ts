@@ -35,7 +35,7 @@ export interface ReminderRecord {
   kind: ReminderKind;
   /** 相对提醒：提前多少分钟。 */
   offsetMinutes: number | null;
-  /** 绝对提醒：相对事件日期的天数偏移（-1 = 前一天）。 */
+  /** 绝对提醒：相对事件日期的天数偏移（正数 = 提前，0 = 当天）。 */
   dayOffset: number | null;
   /** 绝对提醒：本地时刻 HH:MM。 */
   timeOfDay: string | null;

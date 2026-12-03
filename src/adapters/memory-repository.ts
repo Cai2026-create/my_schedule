@@ -1,5 +1,6 @@
 /** 内存仓库：与 SQLite 仓库保持同一套语义，测试与降级用。 */
 
+import { DomainError } from "../core/errors.ts";
 import type {
   EventRecord,
   EventWithReminders,
@@ -46,18 +47,43 @@ export class MemoryEventRepository implements EventRepository {
 
   async create(event: EventRecord, reminders: ReminderRecord[]): Promise<void> {
     if (this.events.has(event.id)) {
-      throw new Error(`事件已存在: ${event.id}`);
+      throw new DomainError("CONFLICT", `事件已存在: ${event.id}`);
     }
+    this.assertReminderIdsFree(event.id, reminders);
     this.events.set(event.id, {
       event: cloneEvent(event),
       reminders: reminders.map(cloneReminder),
     });
   }
 
+  /** 与 SQLite 的主键约束保持一致：提醒 id 全局唯一。 */
+  private assertReminderIdsFree(
+    ownerId: string,
+    reminders: readonly ReminderRecord[],
+  ): void {
+    const seen = new Set<string>();
+    for (const reminder of reminders) {
+      if (seen.has(reminder.id)) {
+        throw new DomainError("CONFLICT", `提醒 id 重复: ${reminder.id}`);
+      }
+      seen.add(reminder.id);
+      for (const [eventId, stored] of this.events) {
+        if (eventId === ownerId) continue;
+        if (stored.reminders.some((item) => item.id === reminder.id)) {
+          throw new DomainError(
+            "CONFLICT",
+            `提醒 id 已被事件 ${eventId} 使用: ${reminder.id}`,
+          );
+        }
+      }
+    }
+  }
+
   async update(event: EventRecord, reminders: ReminderRecord[]): Promise<void> {
     if (!this.events.has(event.id)) {
       throw new Error(`事件不存在: ${event.id}`);
     }
+    this.assertReminderIdsFree(event.id, reminders);
     this.events.set(event.id, {
       event: cloneEvent(event),
       reminders: reminders.map(cloneReminder),
@@ -106,13 +132,14 @@ export class MemoryEventRepository implements EventRepository {
     return result.sort((a, b) => compareEvents(a.event, b.event));
   }
 
-  async listDueReminders(): Promise<DueReminder[]> {
+  async listDueReminders(now: number): Promise<DueReminder[]> {
     const due: DueReminder[] = [];
     for (const stored of this.events.values()) {
       if (stored.event.deletedAt !== null) continue;
       if (stored.event.status !== "todo") continue;
       for (const reminder of stored.reminders) {
         if (reminder.firedAt !== null) continue;
+        if (reminder.fireAt > now) continue;
         due.push({
           reminder: cloneReminder(reminder),
           event: cloneEvent(stored.event),

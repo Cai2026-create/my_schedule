@@ -8,6 +8,7 @@ import {
   type ReminderRecord,
 } from "../core/model.ts";
 import { isOverdue } from "../core/rules.ts";
+import { normalizeFilter } from "../core/query.ts";
 import type { Clock } from "../ports/clock.ts";
 import type { EventRepository } from "../ports/repository.ts";
 
@@ -50,6 +51,12 @@ export class SearchService {
     if (trimmed.length === 0) {
       throw new DomainError("VALIDATION", "请输入搜索关键词");
     }
+    if (!Number.isFinite(paging.limit ?? 50)) {
+      throw new DomainError("VALIDATION", "limit 必须是有限数字");
+    }
+    if (!Number.isFinite(paging.offset ?? 0)) {
+      throw new DomainError("VALIDATION", "offset 必须是有限数字");
+    }
     const limit = Math.min(
       MAX_LIMIT,
       Math.max(1, Math.trunc(paging.limit ?? 50)),
@@ -57,7 +64,7 @@ export class SearchService {
     const offset = Math.max(0, Math.trunc(paging.offset ?? 0));
     const result = await this.repo.search({
       keyword: trimmed,
-      filter,
+      filter: normalizeFilter(filter),
       limit,
       offset,
     });

@@ -31,7 +31,7 @@ src/
   container.ts # createApp() 组装
   smoke.ts     # 冒烟脚本
 db/migrations/001_init.sql
-test/          # 72 个测试，内存与 SQLite 跑同一套仓库契约
+test/          # 86 个测试，内存与 SQLite 跑同一套仓库契约
 ```
 
 依赖方向固定为 `adapters → ports → app → core`；`core` 不 import 任何 Node API。
@@ -44,7 +44,8 @@ test/          # 72 个测试，内存与 SQLite 跑同一套仓库契约
 - 事件改时间时重算 `fireAt`：新时刻在未来 → 重新武装；已投递 → 只改时间保留 `firedAt`；从未投递且已过期 → 标 missed。
 - 状态：`todo` / `done`（软完成，不删除）。删除是软删除 `deletedAt`，可恢复。
 - 周视图与“未来 N 天”共用同一谓词：`start_at < 窗口结束 AND (end_at > 窗口开始 OR end_at IS NULL AND start_at >= 窗口开始)`，左闭右开；周从周一 00:00 开始。
-- 搜索只做标题 + 描述的 LIKE 子串匹配，转义 `% _ \`，不做分词。
+- 搜索只做标题 + 描述的 LIKE 子串匹配，转义 `% _ \`，不做分词；Unicode 大小写不敏感（按 `toLowerCase` 折叠，内存与 SQLite 一致）。
+- 导出/导入 `status=done` 但缺 `completedAt` 的条目会回填为 `updatedAt`，保证能进入归档清理。
 - 清理三层：完成（隐藏可召回）→ 回收站（默认 30 天）→ 永久清除（默认 12 个月前，先预览、备份、再删，最后 VACUUM）。
 
 ## 代码用法
@@ -83,4 +84,4 @@ app.close();
 - 类似课程表的周视图 UI、搜索页、提醒设置页（计划做本地 HTTP + 浏览器）。
 - 真实系统通知（`Notifier` 端口已有，当前只有 Null/Recording 实现）。
 - CSV/ICS 导入导出、重复日程、手机访问、开机自启。
-- 无 `tsc` 可用（离线环境），没有静态类型检查，正确性依赖 72 个测试与冒烟。
+- 无 `tsc` 可用（离线环境），没有静态类型检查，正确性依赖 86 个测试与冒烟。

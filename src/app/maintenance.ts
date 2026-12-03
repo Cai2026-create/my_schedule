@@ -6,6 +6,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { DomainError } from "../core/errors.ts";
 import type { EventWithReminders } from "../core/model.ts";
 import type { Clock } from "../ports/clock.ts";
@@ -135,6 +136,12 @@ export class MaintenanceService {
       return { kind, dryRun: true, count: items.length, backupPath: null };
     }
 
+    if (items.length === 0) {
+      // 无事可删：不需要备份目录，也不写备份文件。
+      this.logger.info("maintenance.purge_empty", { kind, cutoff });
+      return { kind, dryRun: false, count: 0, backupPath: null };
+    }
+
     if (!this.backupDir) {
       throw new DomainError(
         "CONFLICT",
@@ -143,10 +150,10 @@ export class MaintenanceService {
     }
 
     let backupPath: string | null = null;
-    if (items.length > 0) {
+    {
       backupPath = join(
         this.backupDir,
-        `purge-${kind}-${fileStamp(now)}.json`,
+        `purge-${kind}-${fileStamp(now)}-${randomUUID().slice(0, 8)}.json`,
       );
       mkdirSync(this.backupDir, { recursive: true });
       writeFileSync(

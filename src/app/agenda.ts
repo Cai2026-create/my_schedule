@@ -9,6 +9,7 @@ import {
   type ReminderRecord,
 } from "../core/model.ts";
 import { isOverdue } from "../core/rules.ts";
+import { normalizeFilter } from "../core/query.ts";
 import {
   effectiveEnd,
   weekWindow,
@@ -58,7 +59,7 @@ export class AgendaService {
     const rows = await this.repo.listWindow({
       from: window.from,
       to: window.to,
-      filter,
+      filter: normalizeFilter(filter),
     });
     return rows.map((row) => this.toItem(row));
   }

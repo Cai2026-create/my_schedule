@@ -20,6 +20,8 @@ export interface ReminderTickResult {
   delivered: ReminderRecord[];
   missed: ReminderRecord[];
   expired: ReminderRecord[];
+  /** 本次投递失败的提醒（不写 firedAt，下次 tick 重试）。 */
+  failed: ReminderRecord[];
 }
 
 export interface ReminderServiceOptions {
@@ -49,47 +51,61 @@ export class ReminderService {
 
   async tick(): Promise<ReminderTickResult> {
     const now = this.clock.now();
-    const pending = await this.repo.listDueReminders();
+    const pending = await this.repo.listDueReminders(now);
     const result: ReminderTickResult = {
       delivered: [],
       missed: [],
       expired: [],
+      failed: [],
     };
 
     for (const { reminder, event } of pending) {
-      const lateBy = now - reminder.fireAt;
-      if (!reminder.missed && lateBy <= this.graceMs) {
-        await this.notifier.deliver(this.payload(event, reminder));
-        await this.repo.markReminderFired(reminder.id, now, false);
-        result.delivered.push(reminder);
-        this.logger.info("reminder.delivered", {
+      // 防御：仓库已按 fire_at 过滤，这里再挡一次，避免未来提醒被提前消耗。
+      if (reminder.fireAt > now) continue;
+      try {
+        const lateBy = now - reminder.fireAt;
+        if (!reminder.missed && lateBy <= this.graceMs) {
+          await this.notifier.deliver(this.payload(event, reminder));
+          await this.repo.markReminderFired(reminder.id, now, false);
+          result.delivered.push(reminder);
+          this.logger.info("reminder.delivered", {
+            eventId: event.id,
+            reminderId: reminder.id,
+            fireAt: reminder.fireAt,
+            lateByMs: lateBy,
+          });
+          continue;
+        }
+
+        if (reminder.missed) {
+          await this.repo.markReminderFired(reminder.id, now, true);
+          result.missed.push(reminder);
+          this.logger.warn("reminder.missed_reported", {
+            eventId: event.id,
+            reminderId: reminder.id,
+            fireAt: reminder.fireAt,
+          });
+          continue;
+        }
+
+        await this.repo.markReminderFired(reminder.id, now, true);
+        result.expired.push(reminder);
+        this.logger.warn("reminder.expired", {
           eventId: event.id,
           reminderId: reminder.id,
           fireAt: reminder.fireAt,
           lateByMs: lateBy,
         });
-        continue;
-      }
-
-      if (reminder.missed) {
-        await this.repo.markReminderFired(reminder.id, now, true);
-        result.missed.push(reminder);
-        this.logger.warn("reminder.missed_reported", {
+      } catch (error) {
+        // 单条失败不影响其余提醒；不写 firedAt，下一轮重试。
+        result.failed.push(reminder);
+        this.logger.error("reminder.failed", {
           eventId: event.id,
           reminderId: reminder.id,
           fireAt: reminder.fireAt,
+          err: error,
         });
-        continue;
       }
-
-      await this.repo.markReminderFired(reminder.id, now, true);
-      result.expired.push(reminder);
-      this.logger.warn("reminder.expired", {
-        eventId: event.id,
-        reminderId: reminder.id,
-        fireAt: reminder.fireAt,
-        lateByMs: lateBy,
-      });
     }
 
     return result;

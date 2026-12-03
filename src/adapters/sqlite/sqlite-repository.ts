@@ -10,6 +10,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { DomainError } from "../../core/errors.ts";
 import type {
   EventFilter,
   EventRecord,
@@ -110,6 +111,10 @@ export class SqliteEventRepository implements EventRepository {
     if (target !== ":memory:") {
       db.exec("PRAGMA journal_mode = WAL");
     }
+    // SQLite 内置 LIKE 只折叠 ASCII；用 JS 的 toLowerCase 保证与内存仓库一致的 Unicode 大小写语义。
+    db.function("casefold", { deterministic: true }, (value: unknown) =>
+      typeof value === "string" ? value.toLowerCase() : value,
+    );
     db.exec(readFileSync(SCHEMA_URL, "utf8"));
     this.db = db;
   }
@@ -122,7 +127,7 @@ export class SqliteEventRepository implements EventRepository {
   }
 
   async create(event: EventRecord, reminders: ReminderRecord[]): Promise<void> {
-    this.transaction(() => {
+    this.write(() => {
       this.connection()
         .prepare(INSERT_EVENT_SQL)
         .run(...eventParams(event));
@@ -133,7 +138,7 @@ export class SqliteEventRepository implements EventRepository {
   }
 
   async update(event: EventRecord, reminders: ReminderRecord[]): Promise<void> {
-    this.transaction(() => {
+    this.write(() => {
       const result = this.connection()
         .prepare(UPDATE_EVENT_SQL)
         .run(
@@ -214,7 +219,7 @@ export class SqliteEventRepository implements EventRepository {
     return this.attachReminders(rows.map(rowToEvent));
   }
 
-  async listDueReminders(): Promise<DueReminder[]> {
+  async listDueReminders(now: number): Promise<DueReminder[]> {
     const rows = this.connection()
       .prepare(
         `SELECT
@@ -226,11 +231,12 @@ export class SqliteEventRepository implements EventRepository {
          FROM reminders r
          JOIN events e ON e.id = r.event_id
          WHERE r.fired_at IS NULL
+           AND r.fire_at <= ?
            AND e.deleted_at IS NULL
            AND e.status = 'todo'
          ORDER BY r.fire_at ASC, r.id ASC`,
       )
-      .all() as Row[];
+      .all(now) as Row[];
     return rows.map((row) => ({
       event: rowToEvent(row),
       reminder: rowToReminder(row, "r_"),
@@ -319,6 +325,18 @@ export class SqliteEventRepository implements EventRepository {
     return this.db;
   }
 
+  /** 写事务：把 SQLite 约束错误翻译成领域错误，与内存仓库语义一致。 */
+  private write(fn: () => void): void {
+    try {
+      this.transaction(fn);
+    } catch (error) {
+      if (error instanceof Error && /constraint failed/i.test(error.message)) {
+        throw new DomainError("CONFLICT", error.message);
+      }
+      throw error;
+    }
+  }
+
   private transaction<T>(fn: () => T): T {
     const db = this.connection();
     db.exec("BEGIN IMMEDIATE");
@@ -404,10 +422,9 @@ export class SqliteEventRepository implements EventRepository {
     }
     const keyword = normalizeKeyword(filter.keyword);
     if (keyword) {
-      const pattern = `%${escapeLikePattern(
-        (filter.keyword ?? "").trim(),
-      )}%`;
-      sql += " AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')";
+      const pattern = `%${escapeLikePattern(keyword)}%`;
+      sql +=
+        " AND (casefold(title) LIKE ? ESCAPE '\\' OR casefold(description) LIKE ? ESCAPE '\\')";
       params.push(pattern, pattern);
     }
     return { sql, params };

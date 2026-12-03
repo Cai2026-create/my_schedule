@@ -52,8 +52,8 @@ export interface EventRepository {
   search(query: SearchQuery): Promise<SearchResult>;
   listAll(includeDeleted: boolean): Promise<EventWithReminders[]>;
 
-  /** 所有待处理提醒（未投递、事件未删且未完成）。 */
-  listDueReminders(): Promise<DueReminder[]>;
+  /** 到期待处理提醒：fireAt <= now、未投递、事件未删且未完成。 */
+  listDueReminders(now: number): Promise<DueReminder[]>;
   markReminderFired(
     reminderId: string,
     firedAt: number,

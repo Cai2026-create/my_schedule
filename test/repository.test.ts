@@ -152,14 +152,14 @@ for (const [name, create] of factories) {
         [reminderOf("r6", "e6", d1("16:00"))],
       );
 
-      const due = await repo.listDueReminders();
+      const due = await repo.listDueReminders(d1("23:59"));
       assert.deepEqual(
         due.map((item) => item.reminder.id),
         ["r1", "r4"],
       );
 
       await repo.markReminderFired("r4", d1("14:00"), false);
-      const after = await repo.listDueReminders();
+      const after = await repo.listDueReminders(d1("23:59"));
       assert.deepEqual(
         after.map((item) => item.reminder.id),
         ["r1"],
