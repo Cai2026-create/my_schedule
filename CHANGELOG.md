@@ -12,9 +12,12 @@
 - 错误码 `PAYLOAD_TOO_LARGE`（413）与 `METHOD_NOT_ALLOWED`（405）。
 - 网页界面（`web/`，原生 HTML/CSS/JS，无构建）：周视图、未来 30 天、搜索高亮、编辑弹窗、提醒设置、导入导出、数据维护与浏览器通知。
 - HTTP 服务静态托管 `web/`，`/` 返回首页；新增静态路由测试（首页、JS、CSS、未知资源、路径穿越）。
+- `start-agenda.cmd` 启动脚本：自动定位 DSH 自带 Node，启动服务并打开浏览器。
+- `/api/health` 增加 `service: "agenda"` 字段，用于识别端口上已有的实例。
 
 ### 修复
 
+- 重复启动时把“端口已被现有 Agenda 占用”当成错误：现在探测 `/api/health`，已有实例则直接打开浏览器并退出 0。
 - 编辑日程时只有提醒列表真的改动才提交 `reminders`，避免保存标题把已投递提醒重置为未投递。
 - 并发 `POST /api/reminders/tick` 会重复投递同一提醒：`ReminderService` 增加单飞锁，进行中的 tick 复用同一个 Promise（仅限单进程）。
 - 请求体超过上限时连接被重置、客户端收不到响应：改为返回 413 JSON，排空剩余数据，不再 `req.destroy()`。

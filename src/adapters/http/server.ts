@@ -366,6 +366,7 @@ async function route(
   if (method === "GET" && path === "/api/health") {
     sendJson(res, 200, {
       ok: true,
+      service: "agenda",
       now: app.clock.now(),
       uptimeMs: Math.round(process.uptime() * 1000),
     });

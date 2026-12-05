@@ -14,6 +14,8 @@ node src/smoke.ts          # 端到端冒烟（临时目录，不碰真实数据
 node src/main.ts           # 启动本地服务（默认 127.0.0.1:2718）
 ```
 
+本机没有全局 Node 时，直接双击 `start-agenda.cmd`（或命令行运行 `.\start-agenda.cmd`）。脚本会自动找 DSH 自带的 Node，启动服务并打开浏览器；按 Ctrl+C 停止。端口已被另一个 Agenda 占用时会直接打开已有实例，而不是报错。
+
 然后浏览器打开 <http://127.0.0.1:2718/>。前端是原生 HTML/CSS/JS，无构建步骤，改完刷新即可。
 
 在受限沙箱里如果 `node --test test/` 报 `spawn EPERM`，改用单进程模式：
