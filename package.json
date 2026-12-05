@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test test/",
     "test:watch": "node --test --watch test/",
-    "smoke": "node src/smoke.ts"
+    "smoke": "node src/smoke.ts",
+    "serve": "node src/main.ts"
   }
 }

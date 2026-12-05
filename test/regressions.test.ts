@@ -356,3 +356,117 @@ describe("P3 清理与校验", () => {
     );
   });
 });
+
+describe("导入与适配器消息一致性", () => {
+  test("append 导入旧 done 缺 completedAt 时按源 updatedAt 回填，可立即归档", async () => {
+    const clock = new FixedClock(at("2026-12-03 09:00"));
+    const source = new MemoryEventRepository();
+    await source.create(
+      makeEvent("old-done", at("2025-10-01 10:00"), null, {
+        status: "done",
+        completedAt: null,
+        createdAt: at("2025-10-01 09:00"),
+        updatedAt: at("2025-10-01 10:00"),
+      }),
+      [],
+    );
+    const document = await new TransferService(
+      source,
+      clock,
+      nullLogger,
+      jsonEventCodec,
+    ).exportDocument();
+
+    const target = new MemoryEventRepository();
+    const result = await new TransferService(
+      target,
+      clock,
+      nullLogger,
+      jsonEventCodec,
+    ).import(stringifyExport(document), "append");
+    assert.equal(result.imported, 1);
+
+    const [loaded] = await target.listAll();
+    assert.equal(loaded!.event.completedAt, at("2025-10-01 10:00"));
+    assert.notEqual(loaded!.event.completedAt, clock.now());
+
+    const maintenance = new MaintenanceService(
+      target,
+      clock,
+      nullLogger,
+      jsonEventCodec,
+    );
+    assert.equal(
+      (await maintenance.previewArchive(at("2025-12-03 09:00"))).count,
+      1,
+    );
+  });
+
+  test("提醒 id 冲突：内存与 SQLite 抛相同的中文 CONFLICT 消息", async () => {
+    const expected = "提醒 ID 已存在，不能与其他事件重复";
+
+    const memory = new MemoryEventRepository();
+    await memory.create(makeEvent("e1", at("2026-12-05 10:00"), null), [
+      reminderOf("r1", "e1", at("2026-12-05 09:30")),
+    ]);
+    await assert.rejects(
+      () =>
+        memory.create(makeEvent("e2", at("2026-12-06 10:00"), null), [
+          reminderOf("r1", "e2", at("2026-12-06 09:30")),
+        ]),
+      (error: unknown) =>
+        error instanceof Error &&
+        (error as { code?: string }).code === "CONFLICT" &&
+        error.message === expected,
+    );
+
+    const sqlite = new SqliteEventRepository(":memory:");
+    await sqlite.init();
+    try {
+      await sqlite.create(makeEvent("e1", at("2026-12-05 10:00"), null), [
+        reminderOf("r1", "e1", at("2026-12-05 09:30")),
+      ]);
+      await assert.rejects(
+        () =>
+          sqlite.create(makeEvent("e2", at("2026-12-06 10:00"), null), [
+            reminderOf("r1", "e2", at("2026-12-06 09:30")),
+          ]),
+        (error: unknown) =>
+          error instanceof Error &&
+          (error as { code?: string }).code === "CONFLICT" &&
+          error.message === expected,
+      );
+    } finally {
+      await sqlite.close();
+    }
+  });
+
+  test("标题与描述按可见字符计数，200 个 emoji 合法、201 个拒绝", async () => {
+    const { events } = setup();
+    const emoji = "😀";
+
+    const created = await events.create({
+      title: emoji.repeat(200),
+      description: emoji.repeat(200),
+      startAt: at("2026-12-05 10:00"),
+    });
+    assert.equal(created.event.title.length, 400); // UTF-16 单元仍是 400
+    assert.equal(created.event.title, emoji.repeat(200));
+
+    await rejectsCode(
+      async () =>
+        events.create({
+          title: emoji.repeat(201),
+          startAt: at("2026-12-05 10:00"),
+        }),
+      "VALIDATION",
+    );
+
+    const combined = "e\u0301".repeat(200);
+    const accented = await events.create({
+      title: combined,
+      startAt: at("2026-12-05 11:00"),
+    });
+    assert.equal(accented.event.title.length, 400);
+  });
+});

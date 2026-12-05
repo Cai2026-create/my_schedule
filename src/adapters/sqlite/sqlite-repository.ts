@@ -330,8 +330,20 @@ export class SqliteEventRepository implements EventRepository {
     try {
       this.transaction(fn);
     } catch (error) {
-      if (error instanceof Error && /constraint failed/i.test(error.message)) {
-        throw new DomainError("CONFLICT", error.message);
+      if (error instanceof Error) {
+        const message = error.message;
+        if (/UNIQUE constraint failed: reminders\.id/i.test(message)) {
+          throw new DomainError("CONFLICT", "提醒 ID 已存在，不能与其他事件重复");
+        }
+        if (/UNIQUE constraint failed: events\.id/i.test(message)) {
+          throw new DomainError("CONFLICT", "事件 ID 已存在");
+        }
+        if (/FOREIGN KEY constraint failed/i.test(message)) {
+          throw new DomainError("CONFLICT", "提醒关联的事件不存在");
+        }
+        if (/constraint failed/i.test(message)) {
+          throw new DomainError("CONFLICT", `数据冲突: ${message}`);
+        }
       }
       throw error;
     }

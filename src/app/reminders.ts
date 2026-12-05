@@ -34,6 +34,8 @@ export class ReminderService {
   private readonly notifier: Notifier;
   private readonly logger: Logger;
   private readonly graceMs: number;
+  /** 单飞：同一进程内并发 tick 复用同一个 Promise，避免重复投递同一条提醒。 */
+  private inFlight: Promise<ReminderTickResult> | null = null;
 
   constructor(
     repo: EventRepository,
@@ -49,7 +51,15 @@ export class ReminderService {
     this.graceMs = options.graceMs ?? DEFAULT_CONFIG.reminderGraceMs;
   }
 
-  async tick(): Promise<ReminderTickResult> {
+  tick(): Promise<ReminderTickResult> {
+    if (this.inFlight) return this.inFlight;
+    this.inFlight = this.runTick().finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  private async runTick(): Promise<ReminderTickResult> {
     const now = this.clock.now();
     const pending = await this.repo.listDueReminders(now);
     const result: ReminderTickResult = {

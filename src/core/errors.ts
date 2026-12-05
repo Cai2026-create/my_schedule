@@ -3,7 +3,9 @@ export type DomainErrorCode =
   | "VALIDATION"
   | "NOT_FOUND"
   | "CONFLICT"
-  | "DELETED";
+  | "DELETED"
+  | "PAYLOAD_TOO_LARGE"
+  | "METHOD_NOT_ALLOWED";
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode;

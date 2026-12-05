@@ -48,13 +48,22 @@ function isRepresentableTimestamp(value: number): boolean {
   return !Number.isNaN(new Date(value).getTime());
 }
 
+const graphemeSegmenter = new Intl.Segmenter("zh", {
+  granularity: "grapheme",
+});
+
+/** 按用户可见字符计数：emoji（含 ZWJ 组合）和组合字符都算 1 个字。 */
+export function countCharacters(text: string): number {
+  return [...graphemeSegmenter.segment(text)].length;
+}
+
 /** 校验并归一化事件字段（不处理 reminders 的存储细节）。 */
 export function normalizeEventFields(input: EventInput): NormalizedEventFields {
   const title = typeof input.title === "string" ? input.title.trim() : "";
   if (title.length === 0) {
     throw new DomainError("VALIDATION", "标题不能为空");
   }
-  if (title.length > TITLE_MAX_LENGTH) {
+  if (countCharacters(title) > TITLE_MAX_LENGTH) {
     throw new DomainError("VALIDATION", `标题不能超过 ${TITLE_MAX_LENGTH} 字`);
   }
 
@@ -62,7 +71,7 @@ export function normalizeEventFields(input: EventInput): NormalizedEventFields {
   if (typeof description !== "string") {
     throw new DomainError("VALIDATION", "描述必须是文本");
   }
-  if (description.length > DESCRIPTION_MAX_LENGTH) {
+  if (countCharacters(description) > DESCRIPTION_MAX_LENGTH) {
     throw new DomainError("VALIDATION", `描述不能超过 ${DESCRIPTION_MAX_LENGTH} 字`);
   }
 

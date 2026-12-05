@@ -47,7 +47,7 @@ export class MemoryEventRepository implements EventRepository {
 
   async create(event: EventRecord, reminders: ReminderRecord[]): Promise<void> {
     if (this.events.has(event.id)) {
-      throw new DomainError("CONFLICT", `事件已存在: ${event.id}`);
+      throw new DomainError("CONFLICT", "事件 ID 已存在");
     }
     this.assertReminderIdsFree(event.id, reminders);
     this.events.set(event.id, {
@@ -64,7 +64,7 @@ export class MemoryEventRepository implements EventRepository {
     const seen = new Set<string>();
     for (const reminder of reminders) {
       if (seen.has(reminder.id)) {
-        throw new DomainError("CONFLICT", `提醒 id 重复: ${reminder.id}`);
+        throw new DomainError("CONFLICT", "提醒 ID 已存在，不能与其他事件重复");
       }
       seen.add(reminder.id);
       for (const [eventId, stored] of this.events) {
@@ -72,7 +72,7 @@ export class MemoryEventRepository implements EventRepository {
         if (stored.reminders.some((item) => item.id === reminder.id)) {
           throw new DomainError(
             "CONFLICT",
-            `提醒 id 已被事件 ${eventId} 使用: ${reminder.id}`,
+            "提醒 ID 已存在，不能与其他事件重复",
           );
         }
       }

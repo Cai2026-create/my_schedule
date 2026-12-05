@@ -201,11 +201,10 @@ export class TransferService {
     const eventId =
       options.forceNewIds || !item.id ? this.newId() : item.id;
     const createdAt = item.createdAt > 0 ? item.createdAt : now;
-    const updatedAt = options.touch
-      ? now
-      : item.updatedAt > 0
-        ? item.updatedAt
-        : createdAt;
+    // 源数据里的最后更新时间；append 会重写 updatedAt，但完成时间不能用“导入时刻”冒充。
+    const sourceUpdatedAt =
+      item.updatedAt > 0 ? item.updatedAt : item.createdAt > 0 ? item.createdAt : now;
+    const updatedAt = options.touch ? now : sourceUpdatedAt;
 
     const event: EventRecord = {
       id: eventId,
@@ -215,9 +214,11 @@ export class TransferService {
       endAt: item.endAt,
       important: item.important,
       status: item.status,
-      // done 必须有 completedAt，否则永远进不了归档清理；缺失时回填 updatedAt。
+      // done 必须有 completedAt，否则永远进不了归档清理；缺失时回填源数据的 updatedAt。
       completedAt:
-        item.status === "done" ? (item.completedAt ?? updatedAt) : item.completedAt,
+        item.status === "done"
+          ? (item.completedAt ?? sourceUpdatedAt)
+          : item.completedAt,
       deletedAt: item.deletedAt,
       createdAt,
       updatedAt,
