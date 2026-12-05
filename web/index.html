@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>日程 · Agenda</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234f46e5'/%3E%3Cpath d='M9 11h14M9 16h9M9 21h11' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">日</span>
+        <div class="brand-text">
+          <h1>日程</h1>
+          <p id="todayLabel"></p>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+          <path d="m13.2 13.2 3.4 3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        <input
+          id="searchInput"
+          type="search"
+          autocomplete="off"
+          placeholder="搜索标题或描述…"
+          aria-label="搜索日程"
+        />
+        <kbd>/</kbd>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="notifyBtn" title="开启浏览器通知" aria-label="开启浏览器通知">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 3a4.2 4.2 0 0 0-4.2 4.2c0 4-1.6 5-1.6 5.9h11.6c0-.9-1.6-1.9-1.6-5.9A4.2 4.2 0 0 0 10 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M8.4 16.2a1.8 1.8 0 0 0 3.2 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="maintenanceBtn" title="数据维护" aria-label="数据维护">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M15.1 4.9l-1.4 1.4M6.3 13.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </button>
+        <span class="top-divider" aria-hidden="true"></span>
+        <button class="ghost" id="importBtn">导入</button>
+        <button class="ghost" id="exportBtn">导出</button>
+        <button class="primary" id="newBtn">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
+          新建日程
+        </button>
+      </div>
+    </header>
+
+    <div class="subbar">
+      <nav class="tabs" aria-label="视图">
+        <button data-view="week" class="active">周视图</button>
+        <button data-view="upcoming">未来 30 天</button>
+        <button data-view="search" id="searchTab" hidden>搜索结果</button>
+      </nav>
+
+      <div class="filters">
+        <div class="segmented" id="statusFilter" role="group" aria-label="状态筛选">
+          <button data-status="todo" class="active">未完成</button>
+          <button data-status="all">全部</button>
+          <button data-status="done">已完成</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="importantFilter" />
+          <span>只看重要</span>
+        </label>
+      </div>
+    </div>
+
+    <main id="main" class="main"></main>
+
+    <dialog id="editorDialog" class="dialog">
+      <form id="editorForm" novalidate>
+        <header class="dialog-head">
+          <div>
+            <p class="eyebrow" id="editorEyebrow">新建</p>
+            <h2 id="editorHeading">新建日程</h2>
+          </div>
+          <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="dialog-body">
+          <label class="field">
+            <span>标题</span>
+            <input id="evTitle" type="text" maxlength="400" placeholder="例如：交实验报告" autocomplete="off" />
+          </label>
+
+          <label class="field">
+            <span>描述 <em>可选</em></span>
+            <textarea id="evDescription" rows="3" placeholder="补充地点、材料、备注…"></textarea>
+          </label>
+
+          <label class="switch-row">
+            <input type="checkbox" id="evImportant" />
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-text">
+              <strong>重要日程</strong>
+              <small>在周视图和搜索结果中以红色标题显示</small>
+            </span>
+          </label>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>日期</span>
+              <input id="evDate" type="date" />
+            </label>
+            <label class="field">
+              <span>开始时间</span>
+              <input id="evStartTime" type="time" step="900" />
+            </label>
+          </div>
+
+          <label class="switch-row">
+            <input type="checkbox" id="evHasEnd" />
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-text">
+              <strong>设置结束时间</strong>
+              <small>关闭时表示一个时间点，例如作业截止</small>
+            </span>
+          </label>
+
+          <div class="field-grid" id="endFields" hidden>
+            <label class="field">
+              <span>结束日期</span>
+              <input id="evEndDate" type="date" />
+            </label>
+            <label class="field">
+              <span>结束时间</span>
+              <input id="evEndTime" type="time" step="900" />
+            </label>
+          </div>
+
+          <section class="reminders">
+            <div class="section-head">
+              <div>
+                <span>提前提醒</span>
+                <small>相对开始时间，或指定提前几天的时刻</small>
+              </div>
+              <button type="button" class="ghost-small" id="addReminder">+ 添加提醒</button>
+            </div>
+            <div id="reminderList" class="reminder-list"></div>
+          </section>
+
+          <p class="form-error" id="editorError" hidden></p>
+        </div>
+
+        <footer class="dialog-foot">
+          <div class="foot-left">
+            <button type="button" class="text-btn" id="toggleEvent" hidden>标记完成</button>
+            <button type="button" class="text-btn danger" id="deleteEvent" hidden>删除</button>
+            <button type="button" class="text-btn" id="restoreEvent" hidden>从回收站恢复</button>
+          </div>
+          <div class="foot-right">
+            <button type="button" class="ghost" data-close-dialog>取消</button>
+            <button type="submit" class="primary" id="saveEvent">保存</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="importDialog" class="dialog narrow">
+      <form id="importForm">
+        <header class="dialog-head">
+          <div>
+            <p class="eyebrow">导入</p>
+            <h2>从 JSON 导入</h2>
+          </div>
+          <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="dialog-body">
+          <label class="dropzone" id="importDrop">
+            <input id="importFile" type="file" accept="application/json,.json" hidden />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <strong id="importFileName">选择 JSON 文件</strong>
+            <small>或把文件拖到这里</small>
+          </label>
+
+          <fieldset class="mode-list">
+            <legend>导入方式</legend>
+            <label>
+              <input type="radio" name="importMode" value="merge" checked />
+              <span><strong>合并</strong><small>按 id 去重，较新的记录覆盖旧的；适合日常备份恢复</small></span>
+            </label>
+            <label>
+              <input type="radio" name="importMode" value="append" />
+              <span><strong>追加</strong><small>全部作为新日程加入，id 会重新生成；适合合并多份数据</small></span>
+            </label>
+            <label>
+              <input type="radio" name="importMode" value="replace" />
+              <span><strong>替换</strong><small>清空当前全部日程后导入；会自动备份当前数据</small></span>
+            </label>
+          </fieldset>
+
+          <p class="form-error" id="importError" hidden></p>
+        </div>
+
+        <footer class="dialog-foot">
+          <div class="foot-right">
+            <button type="button" class="ghost" data-close-dialog>取消</button>
+            <button type="submit" class="primary" id="startImport" disabled>开始导入</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="maintenanceDialog" class="dialog narrow">
+      <form method="dialog">
+        <header class="dialog-head">
+          <div>
+            <p class="eyebrow">数据</p>
+            <h2>维护与清理</h2>
+          </div>
+          <button type="button" class="icon-btn" data-close-dialog aria-label="关闭">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="dialog-body">
+          <section class="maintenance-card">
+            <div>
+              <strong>归档清理</strong>
+              <small>永久删除完成超过 12 个月的日程。</small>
+            </div>
+            <div class="maintenance-actions">
+              <button type="button" class="ghost-small" data-preview="archive">预览</button>
+              <button type="button" class="ghost-small danger-text" data-purge="archive" disabled>清理</button>
+            </div>
+            <p class="preview-line" id="archivePreview">尚未预览</p>
+          </section>
+
+          <section class="maintenance-card">
+            <div>
+              <strong>回收站清理</strong>
+              <small>永久删除 30 天前移入回收站的日程。</small>
+            </div>
+            <div class="maintenance-actions">
+              <button type="button" class="ghost-small" data-preview="recycle">预览</button>
+              <button type="button" class="ghost-small danger-text" data-purge="recycle" disabled>清理</button>
+            </div>
+            <p class="preview-line" id="recyclePreview">尚未预览</p>
+          </section>
+
+          <p class="hint">清理前会自动在数据目录的 backups/ 下保存一份 JSON 备份。</p>
+          <p class="form-error" id="maintenanceError" hidden></p>
+        </div>
+
+        <footer class="dialog-foot">
+          <div class="foot-right">
+            <button type="button" class="ghost" data-close-dialog>关闭</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/assets/app.js"></script>
+  </body>
+</html>

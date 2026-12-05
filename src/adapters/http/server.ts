@@ -24,6 +24,9 @@
 
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DomainError } from "../../core/errors.ts";
 import type {
   EventFilter,
@@ -41,6 +44,57 @@ export const DEFAULT_PORT = 2718;
 const DEFAULT_BODY_LIMIT = 20 * 1024 * 1024;
 const DEFAULT_ARCHIVE_MONTHS = 12;
 const DEFAULT_RECYCLE_DAYS = 30;
+
+/** 静态页面目录：agenda/web。 */
+const WEB_ROOT = resolve(
+  fileURLToPath(new URL("../../../web/", import.meta.url)),
+);
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+async function serveStaticFile(
+  res: ServerResponse,
+  pathname: string,
+): Promise<boolean> {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    throw new DomainError("VALIDATION", "路径编码无效");
+  }
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  const filePath = resolve(WEB_ROOT, relative);
+  if (filePath !== WEB_ROOT && !filePath.startsWith(WEB_ROOT + sep)) {
+    return false;
+  }
+  let data: Buffer;
+  try {
+    data = await readFile(filePath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR") {
+      return false;
+    }
+    throw error;
+  }
+  res.statusCode = 200;
+  res.setHeader(
+    "Content-Type",
+    MIME_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream",
+  );
+  res.setHeader("Content-Length", data.length);
+  res.setHeader("Cache-Control", "no-cache");
+  res.end(data);
+  return true;
+}
 
 export interface HttpServerOptions {
   host?: string;
@@ -301,6 +355,12 @@ async function route(
   const method = req.method === "HEAD" ? "GET" : (req.method ?? "GET");
   const path = url.pathname;
   const params = url.searchParams;
+
+  // 非 /api 路径作为静态页面；找不到再返回 404。
+  if (!path.startsWith("/api/")) {
+    if (method === "GET" && (await serveStaticFile(res, path))) return;
+    throw new DomainError("NOT_FOUND", "页面不存在");
+  }
 
   // --- 基础 ---
   if (method === "GET" && path === "/api/health") {

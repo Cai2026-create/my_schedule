@@ -533,3 +533,32 @@ test("HEAD 按 GET 处理，未知方法返回 405 + Allow", async () => {
     await h.close();
   }
 });
+
+test("静态页面、脚本与样式可访问，未知资源 404", async () => {
+  const h = await setup();
+  try {
+    const home = await fetch(`${h.http.url}/`);
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get("content-type") ?? "", /text\/html/);
+    const html = await home.text();
+    assert.match(html, /日程/);
+    assert.match(html, /\/assets\/app\.js/);
+
+    const script = await fetch(`${h.http.url}/assets/app.js`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("content-type") ?? "", /javascript/);
+    assert.match(await script.text(), /function renderWeek/);
+
+    const style = await fetch(`${h.http.url}/assets/styles.css`);
+    assert.equal(style.status, 200);
+    assert.match(await style.text(), /--accent/);
+
+    const missing = await fetch(`${h.http.url}/assets/nope.js`);
+    assert.equal(missing.status, 404);
+
+    const traversal = await fetch(`${h.http.url}/%2e%2e/package.json`);
+    assert.equal(traversal.status, 404);
+  } finally {
+    await h.close();
+  }
+});
